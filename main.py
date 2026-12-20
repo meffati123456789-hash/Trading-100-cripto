@@ -22,7 +22,7 @@ SEND_NEUTRAL = False
 
 # True = فقط یک پیام تست به ntfy می‌فرستد و تمام می‌شود
 # بعد از اینکه پیام تست را دیدید، بگذارید False
-NTFY_TEST_ONLY = True
+NTFY_TEST_ONLY = False
 
 
 def analyze_one(symbol, interval):
