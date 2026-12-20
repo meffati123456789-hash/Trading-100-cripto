@@ -1,5 +1,3 @@
-# main.py
-import json
 import time
 
 from data_fetcher import fetch_klines, SYMBOLS
@@ -14,8 +12,8 @@ from notify import send_notification
 
 INTERVAL = "15m"
 LIMIT = 300
-# فقط سیگنال‌های غیر خنثی با کیفیت قابل قبول ارسال شوند
 MIN_QUALITY = 65
+MIN_TREND_STRENGTH = 85
 SEND_NEUTRAL = False
 
 
@@ -57,10 +55,12 @@ def analyze_one(symbol: str):
 def main():
     print("Starting Toobit Futures Scalper Analyzer...")
     print(f"Symbols: {len(SYMBOLS)} | Interval: {INTERVAL}")
+    print(f"Filters: quality>={MIN_QUALITY}, trend_strength>{MIN_TREND_STRENGTH}")
 
     sent = 0
     errors = 0
     neutrals = 0
+    weak_trend = 0
 
     for i, symbol in enumerate(SYMBOLS, 1):
         try:
@@ -72,18 +72,30 @@ def main():
 
             direction = report["signal"]["direction"]
             quality = report["signal"]["analysis_quality"]
+            trend_strength = report["signal"].get("trend_strength") or 0
 
             if direction == "NEUTRAL" and not SEND_NEUTRAL:
                 neutrals += 1
                 print(f"[{i}/{len(SYMBOLS)}] {symbol}: NEUTRAL (skip notify)")
             elif quality < MIN_QUALITY:
-                print(f"[{i}/{len(SYMBOLS)}] {symbol}: {direction} quality={quality} < {MIN_QUALITY} (skip)")
+                print(
+                    f"[{i}/{len(SYMBOLS)}] {symbol}: {direction} "
+                    f"quality={quality} < {MIN_QUALITY} (skip)"
+                )
+            elif trend_strength <= MIN_TREND_STRENGTH:
+                weak_trend += 1
+                print(
+                    f"[{i}/{len(SYMBOLS)}] {symbol}: {direction} "
+                    f"trend={trend_strength} <= {MIN_TREND_STRENGTH} (skip)"
+                )
             else:
                 result = send_notification(report)
                 sent += 1
-                print(f"[{i}/{len(SYMBOLS)}] {symbol}: {direction} -> {result}")
+                print(
+                    f"[{i}/{len(SYMBOLS)}] {symbol}: {direction} "
+                    f"trend={trend_strength} quality={quality} -> {result}"
+                )
 
-            # rate limit soft
             time.sleep(0.15)
 
         except Exception as e:
@@ -92,7 +104,10 @@ def main():
             time.sleep(0.3)
 
     print("\n=== SUMMARY ===")
-    print(f"Sent: {sent} | Neutral skipped: {neutrals} | Errors: {errors}")
+    print(f"Sent: {sent}")
+    print(f"Neutral skipped: {neutrals}")
+    print(f"Weak trend skipped: {weak_trend}")
+    print(f"Errors: {errors}")
     print("=== PROGRAM FINISHED ===")
 
 
