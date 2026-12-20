@@ -10,15 +10,20 @@ from signal_generator import generate_trading_signal
 from notify import send_notification
 
 
-INTERVAL = "15m"
+# تایم‌فریم‌ها
+HTF_INTERVALS = ["4h", "1h"]      # روند اصلی
+SIGNAL_INTERVALS = ["1h", "30m"]  # سیگنال ارسالی
+LTF_INTERVAL = "15m"              # تأیید کمکی
+
 LIMIT = 300
 MIN_QUALITY = 65
-MIN_TREND_STRENGTH = 85
+MIN_TREND_STRENGTH = 70
+MIN_CONFLUENCE = 28
 SEND_NEUTRAL = False
 
 
-def analyze_one(symbol: str):
-    df = fetch_klines(symbol, interval=INTERVAL, limit=LIMIT)
+def analyze_one(symbol: str, interval: str):
+    df = fetch_klines(symbol, interval=interval, limit=LIMIT)
     quality = check_data_quality(df)
     if quality["status"] == "ERROR":
         return None, f"quality ERROR: {quality.get('issues')}"
@@ -35,12 +40,12 @@ def analyze_one(symbol: str):
         structure=structure,
         patterns=patterns,
         quality=quality,
-        min_confluence=28,
+        min_confluence=MIN_CONFLUENCE,
     )
 
     report = {
         "symbol": symbol,
-        "interval": INTERVAL,
+        "interval": interval,
         "data_source": "Toobit Futures",
         "last_candle_time_utc": str(latest["timestamp"]),
         "signal": signal,
@@ -52,64 +57,65 @@ def analyze_one(symbol: str):
     return report, None
 
 
+def direction_of(report):
+    if not report:
+        return "NEUTRAL"
+    return report.get("signal", {}).get("direction", "NEUTRAL")
+
+
+def higher_tf_bias(dir_4h: str, dir_1h: str) -> str:
+    """
+    جهت مجاز برای ورود:
+    - اگر 4h و 1h هر دو BUY/SELL → همان جهت
+    - اگر 4h جهت‌دار و 1h خنثی → همان 4h
+    - اگر 1h جهت‌دار و 4h خنثی → همان 1h
+    - اگر مخالف هم → NEUTRAL (ورود ممنوع)
+    """
+    if dir_4h == dir_1h and dir_4h in ("BUY", "SELL"):
+        return dir_4h
+    if dir_4h in ("BUY", "SELL") and dir_1h == "NEUTRAL":
+        return dir_4h
+    if dir_1h in ("BUY", "SELL") and dir_4h == "NEUTRAL":
+        return dir_1h
+    return "NEUTRAL"
+
+
+def should_send(report, bias: str, ltf_dir: str) -> tuple[bool, str]:
+    signal = report["signal"]
+    direction = signal.get("direction", "NEUTRAL")
+    quality = signal.get("analysis_quality") or 0
+    trend_strength = signal.get("trend_strength") or 0
+
+    if direction == "NEUTRAL":
+        return False, "NEUTRAL"
+    if bias == "NEUTRAL":
+        return False, "no HTF bias"
+    if direction != bias:
+        return False, f"against HTF bias ({bias})"
+    # 15m نباید قویاً مخالف باشد
+    if ltf_dir in ("BUY", "SELL") and ltf_dir != direction:
+        return False, f"against LTF 15m ({ltf_dir})"
+    if quality < MIN_QUALITY:
+        return False, f"quality {quality} < {MIN_QUALITY}"
+    if trend_strength <= MIN_TREND_STRENGTH:
+        return False, f"trend {trend_strength} <= {MIN_TREND_STRENGTH}"
+    return True, "ok"
+
+
+def enrich_reasons(report, bias: str, dir_4h: str, dir_1h: str, dir_15m: str):
+    signal = report["signal"]
+    extra = [
+        f"HTF bias={bias}",
+        f"4h={dir_4h}",
+        f"1h={dir_1h}",
+        f"15m={dir_15m}",
+        f"MTF aligned on {report['interval']}",
+    ]
+    reasons = list(signal.get("reasons") or [])
+    signal["reasons"] = (extra + reasons)[:10]
+    report["signal"] = signal
+    return report
+
+
 def main():
-    print("Starting Toobit Futures Scalper Analyzer...")
-    print(f"Symbols: {len(SYMBOLS)} | Interval: {INTERVAL}")
-    print(f"Filters: quality>={MIN_QUALITY}, trend_strength>{MIN_TREND_STRENGTH}")
-
-    sent = 0
-    errors = 0
-    neutrals = 0
-    weak_trend = 0
-
-    for i, symbol in enumerate(SYMBOLS, 1):
-        try:
-            report, err = analyze_one(symbol)
-            if err:
-                print(f"[{i}/{len(SYMBOLS)}] {symbol}: SKIP ({err})")
-                errors += 1
-                continue
-
-            direction = report["signal"]["direction"]
-            quality = report["signal"]["analysis_quality"]
-            trend_strength = report["signal"].get("trend_strength") or 0
-
-            if direction == "NEUTRAL" and not SEND_NEUTRAL:
-                neutrals += 1
-                print(f"[{i}/{len(SYMBOLS)}] {symbol}: NEUTRAL (skip notify)")
-            elif quality < MIN_QUALITY:
-                print(
-                    f"[{i}/{len(SYMBOLS)}] {symbol}: {direction} "
-                    f"quality={quality} < {MIN_QUALITY} (skip)"
-                )
-            elif trend_strength <= MIN_TREND_STRENGTH:
-                weak_trend += 1
-                print(
-                    f"[{i}/{len(SYMBOLS)}] {symbol}: {direction} "
-                    f"trend={trend_strength} <= {MIN_TREND_STRENGTH} (skip)"
-                )
-            else:
-                result = send_notification(report)
-                sent += 1
-                print(
-                    f"[{i}/{len(SYMBOLS)}] {symbol}: {direction} "
-                    f"trend={trend_strength} quality={quality} -> {result}"
-                )
-
-            time.sleep(0.15)
-
-        except Exception as e:
-            errors += 1
-            print(f"[{i}/{len(SYMBOLS)}] {symbol}: ERROR {type(e).__name__}: {e}")
-            time.sleep(0.3)
-
-    print("\n=== SUMMARY ===")
-    print(f"Sent: {sent}")
-    print(f"Neutral skipped: {neutrals}")
-    print(f"Weak trend skipped: {weak_trend}")
-    print(f"Errors: {errors}")
-    print("=== PROGRAM FINISHED ===")
-
-
-if __name__ == "__main__":
-    main()
+    print("Starting Toobit M
