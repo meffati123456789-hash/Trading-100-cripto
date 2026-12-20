@@ -1,4 +1,3 @@
-# signal_generator.py
 from typing import Dict, Any, List
 import math
 
@@ -73,7 +72,7 @@ def generate_trading_signal(
             bear_score += 12
             reasons.append("Price below EMA200")
 
-    # 2) ADX + DI (stronger filter for crypto)
+    # 2) ADX + DI
     if adx >= 25:
         if plus_di > minus_di:
             bull_score += 22
@@ -135,7 +134,7 @@ def generate_trading_signal(
         bear_score += 7
         reasons.append(f"Bearish pattern bias ({bear_patterns})")
 
-    # 8) Volume confirmation
+    # 8) Volume
     if vol_ma and vol_ma > 0 and vol > vol_ma * 1.2:
         if bull_score > bear_score:
             bull_score += 6
@@ -155,6 +154,7 @@ def generate_trading_signal(
         direction = "NEUTRAL"
         strength = max(0, 50 - abs(diff))
 
+    # trend_strength: mostly ADX, blended with confluence when directional
     trend_strength = min(100, max(0, int(adx * 2.2)))
     if direction != "NEUTRAL":
         trend_strength = int(trend_strength * 0.65 + strength * 0.35)
@@ -217,6 +217,7 @@ def generate_trading_signal(
         "confluence_diff": diff,
         "reasons": reasons[:8],
         "atr": round(atr, 6) if atr else None,
+        "adx": round(adx, 2) if adx is not None else None,
         "note": (
             "سیگنال deterministic پایتون. توصیه معاملاتی نیست. "
             "داده از Toobit Futures (XXX-SWAP-USDT)."
