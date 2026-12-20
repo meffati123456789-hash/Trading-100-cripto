@@ -13,7 +13,7 @@ from notify import send_notification
 INTERVAL = "15m"
 LIMIT = 300
 MIN_QUALITY = 65
-MIN_TREND_STRENGTH = 90
+MIN_TREND_STRENGTH = 85
 SEND_NEUTRAL = False
 
 
