@@ -29,6 +29,7 @@ SYMBOLS = [
     "ENS-SWAP-USDT", "BLUR-SWAP-USDT", "ID-SWAP-USDT", "EDU-SWAP-USDT", "ARKM-SWAP-USDT",
 ]
 
+
 def fetch_klines(symbol: str, interval: str = "15m", limit: int = 300) -> pd.DataFrame:
     url = f"{BASE_URL}/quote/v1/klines"
     params = {"symbol": symbol, "interval": interval, "limit": limit}
@@ -86,7 +87,7 @@ def fetch_all_symbols(interval: str = "15m", limit: int = 300, sleep_sec: float 
     """Fetch many symbols with light rate-limit protection."""
     results = {}
     errors = {}
-    for i, symbol in enumerate(SYMBOLS):
+    for _, symbol in enumerate(SYMBOLS):
         try:
             results[symbol] = fetch_klines(symbol, interval=interval, limit=limit)
         except Exception as e:
@@ -94,3 +95,28 @@ def fetch_all_symbols(interval: str = "15m", limit: int = 300, sleep_sec: float 
         if sleep_sec > 0:
             time.sleep(sleep_sec)
     return results, errors
+
+
+def fetch_market_data(symbol="BTC-SWAP-USDT", interval="15m", period="3mo", limit=300):
+    """Compatibility wrapper for main.py using Toobit klines."""
+    toobit_symbol = symbol
+    if symbol == "GC=F":
+        toobit_symbol = "BTC-SWAP-USDT"
+    elif "-" not in symbol:
+        toobit_symbol = f"{symbol}-SWAP-USDT"
+
+    interval_map = {
+        "1h": "1h",
+        "15m": "15m",
+        "5m": "5m",
+        "1m": "1m",
+        "4h": "4h",
+        "1d": "1d",
+    }
+    mapped_interval = interval_map.get(interval, interval)
+    safe_limit = min(int(limit), 500)
+
+    df = fetch_klines(symbol=toobit_symbol, interval=mapped_interval, limit=safe_limit)
+    if len(df) < 30:
+        raise RuntimeError(f"Not enough valid candles for {toobit_symbol}: {len(df)}")
+    return df
