@@ -9,6 +9,7 @@ COMMAND_TOPIC = os.getenv("NTFY_CMD_TOPIC", "toobit-scan-cmd")
 RESULT_TOPIC = os.getenv("NTFY_RESULT_TOPIC", "toobit-scan-result")
 STATE_FILE = "seen_scan_cmds.json"
 POLL_INTERVAL = 5
+AUTO_SCAN_INTERVAL = int(os.getenv("AUTO_SCAN_INTERVAL", str(20 * 60)))  # 20 minutes
 
 
 def load_seen() -> set:
@@ -24,16 +25,19 @@ def save_seen(seen: set) -> None:
 
 
 def send_result(title: str, message: str) -> None:
-    requests.post(
-        f"https://ntfy.sh/{RESULT_TOPIC}",
-        data=message.encode("utf-8"),
-        headers={"Title": title.encode("utf-8")},
-        timeout=20,
-    )
+    try:
+        requests.post(
+            f"https://ntfy.sh/{RESULT_TOPIC}",
+            data=message.encode("utf-8"),
+            headers={"Title": title.encode("utf-8")},
+            timeout=20,
+        )
+    except Exception as exc:
+        print(f"Notify error: {exc}")
 
 
-def run_scanner_and_report() -> None:
-    send_result("Toobit Scan", "Scan started...")
+def run_scanner_and_report(trigger: str = "auto-20m") -> None:
+    send_result("Toobit Scan", f"Scan started ({trigger})...")
     proc = subprocess.run(
         [sys.executable, "main.py"],
         capture_output=True,
@@ -49,6 +53,7 @@ def run_scanner_and_report() -> None:
     summary = next((ln for ln in reversed(lines) if ln.startswith("Qualifying ")), "")
 
     body = "\n".join([
+        f"Trigger: {trigger}",
         f"Exit code: {proc.returncode}",
         summary or "No summary line",
         "",
@@ -63,38 +68,23 @@ def run_scanner_and_report() -> None:
 
 
 def main() -> None:
-    seen = load_seen()
-    url = f"https://ntfy.sh/{COMMAND_TOPIC}/json?since=2m"
-    print(f"Listening for 'scan' on ntfy topic: {COMMAND_TOPIC}")
+    print(
+        f"Auto scan mode active on topic '{RESULT_TOPIC}' "
+        f"(every {AUTO_SCAN_INTERVAL}s). Manual 'scan' listener disabled."
+    )
 
     while True:
+        start = time.monotonic()
         try:
-            resp = requests.get(url, timeout=25)
-            resp.raise_for_status()
-
-            for line in resp.text.splitlines():
-                if not line.strip():
-                    continue
-                event = json.loads(line)
-                if event.get("event") != "message":
-                    continue
-
-                msg_id = str(event.get("id", ""))
-                text = str(event.get("message", "")).strip().lower()
-                if not msg_id or msg_id in seen:
-                    continue
-
-                seen.add(msg_id)
-                save_seen(seen)
-
-                if text == "scan":
-                    print("Received 'scan' command. Starting main.py...")
-                    run_scanner_and_report()
-
+            print("Starting scheduled 20m scan via main.py...")
+            run_scanner_and_report(trigger="auto-20m")
         except Exception as exc:
-            print(f"Listener error: {exc}")
+            print(f"Auto scan loop error: {exc}")
 
-        time.sleep(POLL_INTERVAL)
+        elapsed = time.monotonic() - start
+        sleep_for = max(0.0, AUTO_SCAN_INTERVAL - elapsed)
+        print(f"Next scan in {sleep_for:.1f}s...")
+        time.sleep(sleep_for)
 
 
 if __name__ == "__main__":
