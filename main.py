@@ -1,4 +1,3 @@
-import json
 import time
 
 from analyzer import calculate_indicators
@@ -9,6 +8,9 @@ from data_quality import check_data_quality
 from market_structure import detect_market_structure
 from notify import send_notification
 from signal_generator import generate_trading_signal
+
+MIN_SCORE = 90.0
+MAX_ALERTS = 5
 
 
 def analyze_symbol(symbol: str, interval: str = "1h", limit: int = 300):
@@ -51,11 +53,10 @@ def analyze_symbol(symbol: str, interval: str = "1h", limit: int = 300):
 def main():
     interval = "1h"
     limit = 300
-    max_alerts = 5  # جلوگیری از اسپم شدن نوتیفیکیشن در یک اجرا
-    sent_count = 0
+    candidates = []
     errors = []
 
-    print(f"Starting Toobit Scanner ({len(SYMBOLS)} symbols)...")
+    print(f"Scanning Toobit symbols ({len(SYMBOLS)}) for score > {MIN_SCORE}...")
 
     for symbol in SYMBOLS:
         try:
@@ -66,23 +67,61 @@ def main():
 
             signal = report["signal"]
             direction = signal.get("direction")
+            score = float(signal.get("score") or 0.0)
             bt = report["backtest_10_trade_blocks"]
+
             print(
-                f"{symbol} | {direction} | WR={bt.get('overall_win_rate_pct')}% | "
-                f"1%Blocks={bt.get('blocks_hitting_1pct_goal')}"
+                f"{symbol} | {direction} | score={score} | "
+                f"WR={bt.get('overall_win_rate_pct')}% | 1%Blocks={bt.get('blocks_hitting_1pct_goal')}"
             )
 
-            if direction in ("LONG", "SHORT") and sent_count < max_alerts:
-                notify_status = send_notification(report)
-                print(f"  -> NOTIFY ({symbol}): {notify_status}")
-                sent_count += 1
+            if direction in ("LONG", "SHORT") and score > MIN_SCORE:
+                candidates.append(report)
 
         except Exception as exc:
             errors.append(f"{symbol}: {type(exc).__name__}: {exc}")
 
         time.sleep(0.15)
 
-    print(f"\nAlerts sent: {sent_count}/{max_alerts}")
+    candidates.sort(
+        key=lambda r: (
+            float(r["signal"].get("score") or 0.0),
+            float(r["backtest_10_trade_blocks"].get("overall_win_rate_pct") or 0.0),
+        ),
+        reverse=True,
+    )
+
+    sent_count = 0
+    for report in candidates[:MAX_ALERTS]:
+        symbol = report["symbol"]
+        notify_status = send_notification(report)
+        print(f"NOTIFY ({symbol}, score={report['signal'].get('score')}): {notify_status}")
+        sent_count += 1
+
+    if sent_count == 0:
+        scanned_ok = len(SYMBOLS) - len(errors)
+        summary_report = {
+            "symbol": "TOOBIT-SCAN",
+            "interval": interval,
+            "last_candle_time_utc": "SUMMARY",
+            "signal": {
+                "direction": "NONE",
+                "entry": "N/A",
+                "stop_loss": "N/A",
+                "targets": [],
+                "trend_strength": 0,
+                "analysis_quality": 100,
+                "score": 0,
+                "reasons": [
+                    f"Scanned: {scanned_ok}/{len(SYMBOLS)}",
+                    f"Qualifying (> {MIN_SCORE}): 0",
+                    f"Errors: {len(errors)}",
+                ],
+            },
+        }
+        print("NOTIFY (SUMMARY):", send_notification(summary_report))
+
+    print(f"\nQualifying (> {MIN_SCORE}): {len(candidates)} | Alerts sent: {sent_count}/{MAX_ALERTS}")
     if errors:
         print(f"Skipped/Errors ({len(errors)}):")
         for item in errors[:15]:
