@@ -1,4 +1,4 @@
-Import time
+import time
 
 from analyzer import calculate_indicators
 from backtest import run_backtest
