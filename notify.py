@@ -3,7 +3,7 @@ import requests
 
 
 def send_notification(report):
-    topic = os.getenv("NTFY_TOPIC")  #[span_20](start_span)[span_20](end_span)
+    topic = tobitscalper85  #[span_20](start_span)[span_20](end_span)
     if not topic:
         return "Notify skipped: NTFY_TOPIC is missing."  #[span_21](start_span)[span_21](end_span)
 
