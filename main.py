@@ -9,7 +9,7 @@ from market_structure import detect_market_structure
 from notify import send_notification
 from signal_generator import generate_trading_signal
 
-MIN_SCORE = 50.0
+MIN_SCORE = 85.0
 MAX_ALERTS = 5
 
 
