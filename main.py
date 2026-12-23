@@ -11,7 +11,7 @@ from signal_generator import generate_trading_signal
 
 INTERVAL = "1h"
 LIMIT = 300
-MIN_SCORE = 80.0
+MIN_SCORE = 75.0
 MAX_ALERTS = 5
 
 
