@@ -46,14 +46,14 @@ def generate_trading_signal(latest, structure, patterns, quality):
             reasons.append("Price below EMA_50 and EMA_50 <= EMA_200.")
 
     if _is_num(rsi):
-        if rsi < 42:
+        if rsi < 50:
             long_votes += 1
             trend_score += 10
-            reasons.append("RSI_14 below 42 pullback zone.")
-        elif rsi > 58:
+            reasons.append("RSI_14 below 50 pullback zone.")
+        elif rsi > 50:
             short_votes += 1
             trend_score += 10
-            reasons.append("RSI_14 above 58 pullback zone.")
+            reasons.append("RSI_14 above 50 pullback zone.")
 
     overall = structure.get("overall", "")
     if overall == "Rising swing structure":
@@ -90,12 +90,12 @@ def generate_trading_signal(latest, structure, patterns, quality):
     quality_score = 100 if status == "OK" else (60 if status == "WARNING" else 0)
     trend_score = int(max(0, min(100, trend_score)))
 
-    if long_votes >= 4 and long_votes > short_votes:
+    if long_votes >= 3 and long_votes > short_votes:
         direction = "LONG"
         sl = close - atr * 1.2
         tp1 = close + atr * 1.0
         tp2 = close + atr * 1.8
-    elif short_votes >= 4 and short_votes > long_votes:
+    elif short_votes >= 3 and short_votes > long_votes:
         direction = "SHORT"
         sl = close + atr * 1.2
         tp1 = close - atr * 1.0
