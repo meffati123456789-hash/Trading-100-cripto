@@ -41,3 +41,7 @@ def send_notification(report):
         return "Notification sent."  #[span_22](start_span)[span_22](end_span)
     except Exception as error:
         return f"Notify failed: {type(error).__name__}: {error}"  #[span_23](start_span)[span_23](end_span)
+    votes = signal.get("votes", 0)
+    votes_req = signal.get("votes_required", 3)
+    # در متن پیام:
+    f"شروط اجراشده: {votes}/{votes_req}"
