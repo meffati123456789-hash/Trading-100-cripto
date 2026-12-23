@@ -1,4 +1,16 @@
+import math
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
 def generate_trading_signal(latest, structure, patterns, quality):
+    latest = latest or {}
+    structure = structure or {}
+    patterns = patterns or []
+    quality = quality or {}
+
     close = latest.get("analysis_close")
     rsi = latest.get("RSI_14")
     ema50 = latest.get("EMA_50")
@@ -6,7 +18,7 @@ def generate_trading_signal(latest, structure, patterns, quality):
     adx = latest.get("ADX_14")
     atr = latest.get("ATR_14")
 
-    if close is None or atr is None or atr <= 0:
+    if not (_is_num(close) and _is_num(atr)) or atr <= 0:
         return {
             "direction": "NONE",
             "entry": None,
@@ -15,7 +27,7 @@ def generate_trading_signal(latest, structure, patterns, quality):
             "trend_strength": 0,
             "analysis_quality": 0,
             "score": 0,
-            "reasons": ["Missing close or ATR data."],
+            "reasons": ["Missing or invalid close/ATR data."],
         }
 
     reasons = []
@@ -23,7 +35,7 @@ def generate_trading_signal(latest, structure, patterns, quality):
     long_votes = 0
     short_votes = 0
 
-    if ema50 is not None and ema200 is not None:
+    if _is_num(ema50) and _is_num(ema200):
         if close > ema50 and ema50 >= ema200:
             long_votes += 2
             trend_score += 20
@@ -33,7 +45,7 @@ def generate_trading_signal(latest, structure, patterns, quality):
             trend_score += 20
             reasons.append("Price below EMA_50 and EMA_50 <= EMA_200.")
 
-    if rsi is not None:
+    if _is_num(rsi):
         if rsi < 42:
             long_votes += 1
             trend_score += 10
@@ -53,7 +65,7 @@ def generate_trading_signal(latest, structure, patterns, quality):
         trend_score += 10
         reasons.append("Falling swing structure.")
 
-    recent_names = {p.get("pattern", "") for p in patterns[-5:]}
+    recent_names = {(p or {}).get("pattern", "") for p in patterns[-5:]}
     has_bull = "Bullish Engulfing candidate" in recent_names or "Hammer candidate" in recent_names
     has_bear = "Bearish Engulfing candidate" in recent_names or "Shooting Star candidate" in recent_names
 
@@ -66,14 +78,16 @@ def generate_trading_signal(latest, structure, patterns, quality):
         trend_score += 10
         reasons.append("Recent bearish candle candidate.")
 
-    if adx is not None and adx >= 25:
-        trend_score += 10
-        reasons.append("ADX_14 >= 25.")
-    elif adx is not None and adx >= 20:
-        trend_score += 5
-        reasons.append("ADX_14 >= 20.")
+    if _is_num(adx):
+        if adx >= 25:
+            trend_score += 10
+            reasons.append("ADX_14 >= 25.")
+        elif adx >= 20:
+            trend_score += 5
+            reasons.append("ADX_14 >= 20.")
 
-    quality_score = 100 if quality.get("status") == "OK" else (60 if quality.get("status") == "WARNING" else 0)
+    status = quality.get("status")
+    quality_score = 100 if status == "OK" else (60 if status == "WARNING" else 0)
     trend_score = int(max(0, min(100, trend_score)))
 
     if long_votes >= 4 and long_votes > short_votes:
@@ -91,7 +105,7 @@ def generate_trading_signal(latest, structure, patterns, quality):
         sl = None
         tp1 = None
         tp2 = None
-        reasons.append("Insufficient confluence for signal.")
+        reasons.append(f"Insufficient confluence (L={long_votes}, S={short_votes}, T={trend_score}).")
 
     score = round((trend_score * 0.7) + (quality_score * 0.3), 1) if direction != "NONE" else 0
 
