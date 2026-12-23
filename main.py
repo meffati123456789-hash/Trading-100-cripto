@@ -9,11 +9,13 @@ from market_structure import detect_market_structure
 from notify import send_notification
 from signal_generator import generate_trading_signal
 
-MIN_SCORE = 85.0
+INTERVAL = "1h"
+LIMIT = 300
+MIN_SCORE = 80.0
 MAX_ALERTS = 5
 
 
-def analyze_symbol(symbol: str, interval: str = "1h", limit: int = 300):
+def analyze_symbol(symbol: str, interval: str = INTERVAL, limit: int = LIMIT):
     df = fetch_klines(symbol=symbol, interval=interval, limit=limit)
     quality = check_data_quality(df)
     if quality["status"] == "ERROR":
@@ -51,16 +53,14 @@ def analyze_symbol(symbol: str, interval: str = "1h", limit: int = 300):
 
 
 def main():
-    interval = "1h"
-    limit = 300
     candidates = []
     errors = []
 
-    print(f"Scanning Toobit symbols ({len(SYMBOLS)}) for score > {MIN_SCORE}...")
+    print(f"Scanning Toobit symbols ({len(SYMBOLS)}) on {INTERVAL} for score > {MIN_SCORE}...")
 
     for symbol in SYMBOLS:
         try:
-            report, err = analyze_symbol(symbol=symbol, interval=interval, limit=limit)
+            report, err = analyze_symbol(symbol=symbol, interval=INTERVAL, limit=LIMIT)
             if err:
                 errors.append(err)
                 continue
@@ -69,10 +69,12 @@ def main():
             direction = signal.get("direction")
             score = float(signal.get("score") or 0.0)
             bt = report["backtest_10_trade_blocks"]
+            last_reason = (signal.get("reasons") or [""])[-1]
 
             print(
                 f"{symbol} | {direction} | score={score} | "
-                f"WR={bt.get('overall_win_rate_pct')}% | 1%Blocks={bt.get('blocks_hitting_1pct_goal')}"
+                f"WR={bt.get('overall_win_rate_pct')}% | 1%Blocks={bt.get('blocks_hitting_1pct_goal')} | "
+                f"{last_reason}"
             )
 
             if direction in ("LONG", "SHORT") and score > MIN_SCORE:
@@ -102,7 +104,7 @@ def main():
         scanned_ok = len(SYMBOLS) - len(errors)
         summary_report = {
             "symbol": "TOOBIT-SCAN",
-            "interval": interval,
+            "interval": INTERVAL,
             "last_candle_time_utc": "SUMMARY",
             "signal": {
                 "direction": "NONE",
@@ -132,3 +134,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
