@@ -27,6 +27,8 @@ def generate_trading_signal(latest, structure, patterns, quality):
             "trend_strength": 0,
             "analysis_quality": 0,
             "score": 0,
+            "votes": 0,
+            "votes_required": 3,
             "reasons": ["Missing or invalid close/ATR data."],
         }
 
@@ -90,22 +92,30 @@ def generate_trading_signal(latest, structure, patterns, quality):
     quality_score = 100 if status == "OK" else (60 if status == "WARNING" else 0)
     trend_score = int(max(0, min(100, trend_score)))
 
-    if long_votes >= 3 and long_votes > short_votes:
+    votes_required = 3
+    if long_votes >= votes_required and long_votes > short_votes:
         direction = "LONG"
+        votes_used = long_votes
         sl = close - atr * 1.2
         tp1 = close + atr * 1.0
         tp2 = close + atr * 1.8
-    elif short_votes >= 3 and short_votes > long_votes:
+        reasons.append(f"Conditions met: {votes_used}/{votes_required} (LONG).")
+    elif short_votes >= votes_required and short_votes > long_votes:
         direction = "SHORT"
+        votes_used = short_votes
         sl = close + atr * 1.2
         tp1 = close - atr * 1.0
         tp2 = close - atr * 1.8
+        reasons.append(f"Conditions met: {votes_used}/{votes_required} (SHORT).")
     else:
         direction = "NONE"
+        votes_used = max(long_votes, short_votes)
         sl = None
         tp1 = None
         tp2 = None
-        reasons.append(f"Insufficient confluence (L={long_votes}, S={short_votes}, T={trend_score}).")
+        reasons.append(
+            f"Insufficient confluence: {votes_used}/{votes_required} (L={long_votes}, S={short_votes}, T={trend_score})."
+        )
 
     score = round((trend_score * 0.7) + (quality_score * 0.3), 1) if direction != "NONE" else 0
 
@@ -117,5 +127,8 @@ def generate_trading_signal(latest, structure, patterns, quality):
         "trend_strength": trend_score,
         "analysis_quality": int(quality_score),
         "score": score,
+        "votes": votes_used,
+        "votes_required": votes_required,
         "reasons": reasons,
     }
+    
